@@ -1,9 +1,10 @@
 name: Release
 
-# Tag a version (git tag v1.0.0 && git push --tags) to publish downloads; run by hand to just build.
+# Tag a version (git tag v1.0.0 && git push --tags) to publish downloads; PRs and manual runs just build.
 on:
   push:
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
 permissions:
