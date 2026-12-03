@@ -1,0 +1,31 @@
+[package]
+name = "quickchat"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70", features = ["markdown"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "3"
+
+# Rune patches these crates; Cargo doesn't inherit [patch] from a git dependency.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "315b95182c64090d644c40ebfbd0eacb15533a70" }
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
