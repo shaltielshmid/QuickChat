@@ -1,0 +1,69 @@
+name: Release
+
+# Tag a version (git tag v1.0.0 && git push --tags) to publish downloads; PRs and manual runs just build.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: quickchat-linux-x86_64.tar.gz
+          - os: macos-latest
+            asset: quickchat-macos-arm64.zip
+          - os: windows-latest
+            asset: quickchat-windows-x86_64.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Package
+        shell: bash
+        run: |
+          mkdir pkg
+          case "$RUNNER_OS" in
+            Linux)
+              cp target/release/quickchat quickchat.desktop pkg/
+              tar -czf "${{ matrix.asset }}" -C pkg . ;;
+            macOS)
+              app=pkg/QuickChat.app/Contents
+              mkdir -p "$app/MacOS" && cp target/release/quickchat "$app/MacOS/"
+              cat > "$app/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>QuickChat</string>
+            <key>CFBundleIdentifier</key><string>dev.quickchat</string>
+            <key>CFBundleExecutable</key><string>quickchat</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${GITHUB_REF_NAME#v}</string>
+            <key>LSUIElement</key><true/>
+          </dict></plist>
+          PLIST
+              (cd pkg && ditto -c -k --keepParent QuickChat.app "../${{ matrix.asset }}") ;;
+            Windows)
+              cp target/release/quickchat.exe pkg/
+              7z a "${{ matrix.asset }}" ./pkg/* ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}

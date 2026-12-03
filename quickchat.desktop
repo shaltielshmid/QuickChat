@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=QuickChat
+Comment=AI chat overlay behind a global hotkey
+Exec=quickchat
+Icon=utilities-terminal
+Categories=Utility;
+StartupNotify=false
+X-KDE-autostart-after=panel
