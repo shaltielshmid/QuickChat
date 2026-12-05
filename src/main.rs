@@ -7,8 +7,8 @@
 mod ai;
 
 use rune::tok::{self, Theme, type_};
-use rune::{App, AppHandle, AppSpec, Color, Cursor, Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, WindowOptions, col, el, row, spacer, text, text_input};
-use rune_kit::{Markdown, MarkdownStyle};
+use rune::{auto_grow, App, AppHandle, AppSpec, Color, Cursor, Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, WindowOptions, col, el, row, spacer, text, text_input};
+use rune_kit::{Kit, Markdown, MarkdownStyle, ScrollBar, ScrollBarStyle};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -320,6 +320,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn chat_view(s: &State, mut card: El, t: &Theme, dark: bool) -> El {
     let accent = tok::accent(0, dark);
+    // Always shown: the user asked for a visible bar, not the overlay that fades at rest.
+    let bar = || ScrollBarStyle::from_kit(&Kit::neutral(dark)).always_visible();
     let gear = el().key("gear").role("button").label("Settings").help("Settings (Ctrl+,)").focusable(true).cursor(Cursor::Pointer)
         .size(26.0, 26.0).center().radius(6.0).hover_fill(t.hover)
         .on_press_tx(open_settings)
@@ -332,12 +334,12 @@ fn chat_view(s: &State, mut card: El, t: &Theme, dark: bool) -> El {
                 .child(text("Ctrl+L to focus").font(type_::LABEL).color(t.text_secondary)))
             .child(gear))
         .child(el().h(1.0).w_full().fill(t.separator))
-        .child(el().w_full().padding(16.0).child(field(t)(
-            text_input(&s.input, type_::BODY).key("prompt").label("Prompt")
-                .placeholder("Ask me anything...", t.text_secondary).min_h(68.0)
+        .child(el().w_full().padding(16.0).child(field(t)(el().child(auto_grow(
+            text_input(&s.input, type_::BODY).key("prompt").label("Prompt").color(t.text).w_full()
+                .placeholder("Ask me anything...", t.text_secondary)
                 .read_only(s.loading)
                 .on_edit(|s: &mut State| &mut s.input)
-                .on_submit(submit))));
+                .on_submit(submit), 3, 6).scroll_bar_styled(bar())))));
 
     if !s.error.is_empty() {
         card = card.child(el().w_full().px(16.0).pb(8.0).child(
@@ -356,8 +358,9 @@ fn chat_view(s: &State, mut card: El, t: &Theme, dark: bool) -> El {
         } else {
             Markdown::new(answer.clone()).streaming(s.loading).render(&MarkdownStyle::neutral(dark))
         };
-        card = card.child(col().key("response").w_full().max_h(220.0).px(16.0).pb(16.0)
-            .scroll(ScrollSpec { stick_bottom: true }).child(body));
+        // Shrinks to whatever the card has left and scrolls, pinned to the newest text.
+        card = card.child(col().key("response").w_full().shrink().min_h(0.0).px(16.0).pb(16.0)
+            .scroll(ScrollSpec { stick_bottom: true }).child(body).scroll_bar_styled(bar()));
     }
 
     if !answer.is_empty() || !s.prompt.is_empty() {
@@ -442,6 +445,12 @@ fn main() {
                 s.input = TextEdit::new("reverse a list in python");
                 s.response = "Use slicing:\n\n```python\nitems[::-1]\n```\n\nOr in place with `items.reverse()`.".into();
             }),
+            ("long", |s| {
+                let prompt = "a long pasted prompt line\n".repeat(30);
+                s.prompt = prompt.clone();
+                s.input = TextEdit::new(prompt);
+                s.response = (1..=60).map(|i| format!("{i}. a verbose answer line\n")).collect();
+            }),
             ("reasoning", |s| { s.prompt = "why?".into(); s.loading = true; s.reasoning = true; }),
             ("error", |s| s.error = "OpenAI API key not configured. Press Ctrl+, to set it up.".into()),
             ("settings", |s| {
@@ -482,6 +491,23 @@ mod tests {
         assert_eq!(s.answer(), ("Model is reasoning...".into(), true));
         s.response = "<think>hmm</think>\n\n42".into();
         assert_eq!(s.answer(), ("42".into(), false));
+    }
+
+    #[test]
+    fn long_prompt_and_answer_scroll_inside_the_card() {
+        let mut s = State::new(App::new(AppSpec::new("t", SIZE, || unreachable!(), view)).handle());
+        s.input = TextEdit::new("line\n".repeat(30));
+        s.prompt = "x".into();
+        s.response = (1..=60).map(|i| format!("{i}. line\n")).collect();
+        let mut rt = rune::Runtime::new(s, view, SIZE, rune::Env::new(true, 1.0));
+        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        let els = rt.elements();
+        let rect = |k: &str| els.iter().filter(|e| e.key.as_deref() == Some(k)).map(|e| e.rect).collect::<Vec<_>>();
+        let (bars, thumbs, clear) = (rect("scroll-bar"), rect("thumb"), rect("clear")[0]);
+        assert_eq!(bars.len(), 2, "prompt and answer each get a bar");
+        assert!(clear[1] + clear[3] <= SIZE.1 - 20.0, "buttons stay inside the card");
+        let (bar, thumb) = (bars[1], thumbs[1]);
+        assert!(thumb[3] > 0.0 && (thumb[1] + thumb[3] - (bar[1] + bar[3])).abs() < 1.0, "answer starts scrolled to the bottom");
     }
 
     #[test]
